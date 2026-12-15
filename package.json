@@ -8,7 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
-    "format": "prettier --write src index.html tests"
+    "format": "prettier --write src index.html tests",
+    "test:popup": "node --test tests/popup.browser.mjs"
   },
   "repository": "github:pshihn/brickception",
   "author": "Preet Shihn <preetshihn@gmail.com>",
@@ -18,6 +19,7 @@
     "@fontsource/space-grotesk": "^5.2.0"
   },
   "devDependencies": {
+    "playwright-core": "1.65.1",
     "prettier": "3.10.2",
     "typescript": "5.9.3",
     "vite": "^7.3.8"

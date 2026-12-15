@@ -57,7 +57,7 @@
         <img src="./mark.svg" alt="" /><span>Brick<b>ception</b></span>
       </h1>
       <nav aria-label="Game controls">
-        <button id="popup" aria-pressed="false" title="Play a second board in a popup">
+        <button id="popup" aria-pressed="false" title="Use the popup's top edge as your paddle">
           <svg><use href="#windows" /></svg>Popup Mode<i></i>
         </button>
         <button id="pauseButton" title="Pause" aria-label="Pause game" hidden>
@@ -95,6 +95,7 @@
         <canvas id="game" aria-label="Brickception game board"></canvas>
         <div id="start">
           <span id="message" role="status"></span>
+          <span id="popupHint">Catch the ball on the window’s top edge</span>
           <button id="launch" class="primary">
             <svg><use href="#play" /></svg><span>Launch Ball</span>
           </button>
@@ -110,6 +111,10 @@
         <span><kbd>P</kbd> Pause</span>
       </div>
       <div class="touch">Drag to move &nbsp; • &nbsp; Tap to launch</div>
+      <div class="windowKeys">
+        <span><kbd>← ↑ ↓ →</kbd> Move window</span>
+        <span><kbd>R</kbd> Recenter &nbsp; <kbd>P</kbd> Pause</span>
+      </div>
     </footer>
     <dialog>
       <button id="closeButton" title="Close" aria-label="Close">

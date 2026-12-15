@@ -1,7 +1,7 @@
 import './style.css';
 import { landscape } from './sky';
 import { Renderer } from './render';
-import { Board, W, levels, PADDLE_Y } from './game';
+import { Board, W, H, levels, PADDLE_Y, R, interpolateEdge, type Edge } from './game';
 import { PaddleWindow } from './popup';
 import { Synth } from './audio';
 
@@ -65,6 +65,10 @@ function createBoard(small: boolean) {
     const view = small ? popup?.renderer : renderer;
     view?.effect(cue, pos, color, points);
     audio.play(cue, cue === 'brick' ? (color || 0) * 2 : 0);
+    if (!small && popup && (cue === 'perfect' || cue === 'bounce')) {
+      popup.flash(cue === 'perfect');
+      if (cue === 'perfect' && mini && !mini.clear) mini.shield = true;
+    }
     if (points) {
       score += points;
       if (score > best) {
@@ -91,10 +95,21 @@ function reset(index: number, advance = false) {
   mini = popup ? createBoard(true) : undefined;
   get('message').textContent = '';
   setPhase('ready');
+  popup?.win?.focus();
 }
 
 function launch() {
   if (phase !== 'ready' || dialog.open) return;
+  if (popup) {
+    popup.win?.focus();
+    const edge = popup.measure();
+    if (!canServe(edge)) {
+      popup.center();
+      return;
+    }
+    board.place(edge, true);
+    mini?.move(edge.x, true);
+  }
   audio.unlock();
   audio.play('launch');
   setPhase('playing');
@@ -120,6 +135,7 @@ function modal(title: string, tag: string, content: string, buttons: Action[], c
 function dismiss() {
   if (phase === 'paused') setPhase('playing');
   dialog.close();
+  popup?.win?.focus();
 }
 
 function pause() {
@@ -173,7 +189,8 @@ function help() {
     <p><strong>Clear the bricks.</strong> Launch with Space or a tap. Move with the mouse, a drag, or ← and →. Catch the ball near a paddle edge to send it sideways. Press P to pause.</p>
     <p><strong>Chain hits</strong> between returns for up to 5× points. Lightning bricks explode. Silver bricks take two hits.</p>
     <p><strong>Catch power-ups</strong> for extra balls (×3), a wider paddle (↔) or a one-use shield (S).</p>
-    <p><strong>Popup Mode</strong> adds a second board on desktop. Move the popup window or use either board’s controls to steer both paddles. Clear both boards with shared lives. Finishing the popup first gives you multiball.</p>
+    <p><strong>The window is the paddle.</strong> Drag its title bar or the mini board. Catch the big ball on the top edge. Arrow keys move the window and R recenters it. Sideways motion steers the mini paddle too.</p>
+    <p><strong>Hit the gold center</strong> for 250 points and a mini shield. Catch above the pink marks for double brick points until the next return. Catch Ⅱ for slow motion. Clear both boards with shared lives. Finish the mini board first for multiball.</p>
   `,
     [['Got it', dismiss]],
   );
@@ -205,17 +222,33 @@ function key(e: KeyboardEvent) {
   if (e.code === 'Tab') keyboardNavigation = true;
   if (e.altKey || e.ctrlKey || e.metaKey) return;
   if (dialog.open) {
-    if (e.code === 'KeyP' && !e.repeat && phase === 'paused') {
+    if (
+      (e.code === 'KeyP' || (e.view !== window && e.code === 'Escape')) &&
+      !e.repeat &&
+      phase === 'paused'
+    ) {
       e.preventDefault();
       dismiss();
     }
     return;
   }
-  if (['ArrowLeft', 'ArrowRight', 'KeyA', 'KeyD'].includes(e.code)) {
+  if (popup && e.code === 'KeyR') {
+    e.preventDefault();
+    if (!e.repeat) popup.center();
+  } else if (
+    ['ArrowLeft', 'ArrowRight', 'KeyA', 'KeyD'].includes(e.code) ||
+    (popup && ['ArrowUp', 'ArrowDown', 'KeyW', 'KeyS'].includes(e.code))
+  ) {
     e.preventDefault();
     keys.add(e.code);
   } else if (e.code === 'Space' || e.code === 'KeyP' || e.code === 'Escape') {
-    if (e.code === 'Space' && keyboardNavigation && document.activeElement?.matches('button')) return;
+    if (
+      e.code === 'Space' &&
+      keyboardNavigation &&
+      e.view === window &&
+      document.activeElement?.matches('button')
+    )
+      return;
     e.preventDefault();
     if (!e.repeat) {
       if (e.code === 'Space') launch();
@@ -226,7 +259,7 @@ function key(e: KeyboardEvent) {
 const up = (e: KeyboardEvent) => keys.delete(e.code);
 const blur = () => keys.clear();
 const move = (x: number) => {
-  if (!dialog.open) target = x;
+  if (!popup && !dialog.open) target = x;
 };
 window.onkeydown = key;
 window.onkeyup = up;
@@ -239,6 +272,7 @@ canvas.onpointermove = (e) => {
 };
 canvas.onpointerdown = (e) => {
   canvas.setPointerCapture(e.pointerId);
+  if (phase === 'playing') popup?.win?.focus();
   move(renderer.pointer(e.clientX));
   tapStart = phase === 'ready' ? e.clientX : undefined;
 };
@@ -246,15 +280,21 @@ canvas.onpointercancel = () => (tapStart = undefined);
 canvas.onpointerup = () => {
   if (tapStart !== undefined && phase === 'ready') {
     tapStart = undefined;
-    board.move(target, true);
-    mini?.move(target, true);
+    if (!popup) board.move(target, true);
     launch();
   }
 };
 
 function detach() {
-  if (popup?.connected()) popup.win.close();
+  popup?.close();
   popup = undefined;
+  target = board.paddle;
+  board.place(undefined, phase === 'ready');
+  document.body.classList.remove('linked', 'compact-launch', 'mini-launch');
+  get('arena').style.removeProperty('--room');
+  renderer.resize();
+  get('launch').querySelector('span')!.textContent = 'Launch Ball';
+  get('note').hidden = true;
   savedMini = mini;
   mini = undefined;
   if (board.clear && (phase === 'playing' || phase === 'ready' || phase === 'paused')) end(true);
@@ -271,23 +311,27 @@ get('popup').onclick = () => {
     toast('Exit fullscreen to play across windows.');
     return;
   }
-  if (matchMedia('(pointer: coarse) and (max-width: 900px)').matches) {
-    toast('Popup Mode needs two visible windows. Play on desktop to use it.');
-    return;
-  }
-  popup = PaddleWindow.open({ move, action, key, up, blur });
-  if (!popup) {
-    if (phase === 'playing') pause();
-    toast('Popup blocked. Allow popups for this site, then try again.');
-    return;
-  }
+  document.body.classList.add('linked');
+  renderer.resize();
+  popup = PaddleWindow.open(renderer, { action, key, up, blur, close: detach });
+  // Wait for the actual OS window frame (including its title bar) to settle.
+  const opened = popup;
+  requestAnimationFrame(() => {
+    if (popup !== opened || !opened.connected()) return;
+    get('arena').style.setProperty('--room', opened.initialRoom() + 'px');
+    renderer.resize();
+    board.place(opened.measure(), phase === 'ready');
+  });
   mini = savedMini ?? createBoard(true);
+  board.place(popup.measure(), phase === 'ready');
   if (phase === 'playing') pause();
-  toast('Clear both boards. Drag the popup window or use arrows to steer both paddles.');
+  get('popupHint').textContent = popup.win
+    ? 'Catch the ball on the window’s top edge'
+    : 'Drag the mini board to catch the ball on top';
   stats();
 };
 window.addEventListener('pagehide', () => {
-  if (popup?.connected()) popup.win.close();
+  popup?.close();
 });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) pause();
@@ -327,20 +371,37 @@ document.onfullscreenchange = () => {
   else icon('fullscreen', 'expand', 'Fullscreen');
 };
 
-function step(dt: number) {
+function canServe(edge: Edge) {
+  return (
+    board.clear ||
+    (edge.y > Math.max(0, ...board.bricks.map((b) => b.y + b.h / 2)) + 38 &&
+      edge.y <= H &&
+      edge.x + edge.width / 2 > R &&
+      edge.x - edge.width / 2 < W - R)
+  );
+}
+
+function axis(positive: string, key1: string, negative: string, key2: string) {
+  return Number(keys.has(positive) || keys.has(key1)) - Number(keys.has(negative) || keys.has(key2));
+}
+
+function step(dt: number, edge?: Edge) {
   if (dialog.open) return;
-  const left = keys.has('ArrowLeft') || keys.has('KeyA');
-  const right = keys.has('ArrowRight') || keys.has('KeyD');
-  if (left !== right) target = board.paddle + (right ? 1 : -1) * dt * 950;
-  board.move(target, phase === 'ready');
-  mini?.move(target, phase === 'ready');
+  if (edge) {
+    if (phase === 'ready') board.place(edge, true);
+    mini?.move(edge.x, phase === 'ready');
+  } else {
+    const vx = axis('ArrowRight', 'KeyD', 'ArrowLeft', 'KeyA');
+    if (vx) target = board.paddle + vx * dt * 950;
+    board.move(target, phase === 'ready');
+  }
   if (phase !== 'playing') return;
   const playingMini = mini && !mini.clear;
   const playingMain = !board.clear;
-  board.step(dt);
+  board.step(dt, edge);
   mini?.step(dt);
   if (playingMini && mini?.clear && !board.clear) {
-    board.collect({ kind: 'split', x: board.paddle, y: PADDLE_Y });
+    board.collect({ kind: 'split', x: board.paddle, y: edge?.y ?? PADDLE_Y });
     toast('Popup cleared! Multiball bonus');
   }
   if (playingMain && board.clear && mini && !mini.clear) toast('Main board clear! Finish the popup.');
@@ -358,8 +419,10 @@ function step(dt: number) {
 }
 
 function resize() {
+  get('arena').style.removeProperty('--room');
   landscape(get('sky') as HTMLCanvasElement);
   renderer.resize();
+  if (popup && !popup.win) popup.center();
 }
 window.onresize = resize;
 let last = performance.now(),
@@ -368,19 +431,40 @@ function frame(now: number) {
   const dt = Math.max(0, Math.min((now - last) / 1000, 0.065));
   last = now;
   if (popup && !popup.connected()) detach();
-  popup?.track();
+  if (popup && keys.size && !dialog.open) {
+    const vx = axis('ArrowRight', 'KeyD', 'ArrowLeft', 'KeyA');
+    const vy = axis('ArrowDown', 'KeyS', 'ArrowUp', 'KeyW');
+    if (vx || vy) popup.nudge(vx, vy, dt);
+  }
+  const edge = popup?.measure();
+  if (edge && dialog.open) board.place(edge, false);
+  const previous = board.edge;
   accumulator += dt;
-  while (accumulator >= 1 / 120) {
-    step(1 / 120);
+  const ticks = Math.floor(accumulator * 120);
+  for (let i = 1; i <= ticks; i++) {
+    step(1 / 120, previous && edge ? interpolateEdge(previous, edge, i / ticks) : edge);
     accumulator -= 1 / 120;
   }
   const idle = phase === 'ready' ? Math.sin(now * 0.003) : 0;
   renderer.draw(board, dialog.open ? 0 : dt, idle);
   if (popup && mini) {
+    const aligned = phase !== 'ready' || (edge && canServe(edge));
+    if (phase === 'ready' && edge) {
+      // If the user drags the real window over the launch button, keep
+      // the waiting ball visible and use the launch button inside the popup.
+      const y = renderer.project(edge.x, edge.y, R)[1] / canvas.clientHeight;
+      document.body.classList.toggle('compact-launch', y < 0.675);
+      document.body.classList.toggle('mini-launch', y < 0.61);
+      const label = get('launch').querySelector('span')!;
+      const next = aligned ? 'Launch Ball' : 'Recenter';
+      if (label.textContent !== next) label.textContent = next;
+    }
     const caption = dialog.open
       ? 'Return to main window'
       : phase === 'ready'
-        ? '▶ Launch  ·  Space'
+        ? aligned
+          ? '▶ Launch  ·  Space'
+          : '⌖ Recenter  ·  R'
         : 'Ⅱ Pause  ·  P';
     popup.draw(mini, dialog.open ? 0 : dt, idle, lives, caption);
   }

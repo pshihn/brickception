@@ -1,4 +1,5 @@
-import { H, W, PADDLE_Y, R, type Board, type Brick, type Cue, type Point } from './game';
+import { Projection } from './projection';
+import { H, W, PADDLE_Y, R, DOUBLE_Y, type Board, type Brick, type Cue, type Point } from './game';
 import { disc, glow, gradient, path, size, type XY, type Context, type Paint } from './graphics';
 
 // Top, edge highlight, front, shadow, emission
@@ -23,21 +24,19 @@ interface Fragment {
   label?: string;
 }
 
-export class Renderer {
+export class Renderer extends Projection {
   private c: Context;
-  private w = 0;
-  private h = 0;
-  private unit = 1;
-  private tilt = 0;
   private field: HTMLCanvasElement;
   private blocks: HTMLCanvasElement;
   private version = -1;
   private time = 0;
+  private pulse = 0;
   private pieces: Fragment[] = [];
   private world?: Board;
   private reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   constructor(readonly canvas: HTMLCanvasElement) {
+    super();
     this.c = canvas.getContext('2d')!;
     this.field = document.createElement('canvas');
     this.blocks = document.createElement('canvas');
@@ -46,26 +45,11 @@ export class Renderer {
 
   resize() {
     const { width, height } = this.canvas.getBoundingClientRect();
-    this.w = width;
-    this.h = height;
-    this.unit = Math.min(width / 1080, height / 590);
-    this.tilt = Math.min(0.32, (0.205 * width) / height);
+    this.fit(width, height);
     this.c = size(this.canvas, width, height);
     size(this.blocks, width, height);
     this.surface(size(this.field, width, height));
     this.version = -1;
-  }
-
-  // Pinhole projection. Depth changes both the scale of an object and its position.
-  private scale(y: number) {
-    return (1 - this.tilt) / (1 - (this.tilt * y) / H);
-  }
-  private project(x: number, y: number, z = 0): XY {
-    const s = this.scale(y);
-    return [
-      this.w * (0.5 + 0.9 * (x / W - 0.5) * s),
-      this.h * (0.055 + ((0.9 * y) / H) * s) - z * this.unit * s,
-    ];
   }
 
   pointer(clientX: number) {
@@ -405,7 +389,159 @@ export class Renderer {
     c.restore();
   }
 
+  private windowRim(board: Board, dt: number) {
+    const c = this.c,
+      edge = board.edge!;
+    const [x, cy] = this.project(edge.x, edge.y, R);
+    const y = cy + this.radius(edge.y);
+    const width = this.project(edge.x + edge.width, edge.y)[0] - x;
+    const left = x - width / 2,
+      right = x + width / 2;
+    this.pulse = Math.max(0, this.pulse - dt * 3.4);
+    c.save();
+    c.lineCap = 'round';
+    const high = edge.y <= DOUBLE_Y;
+    const tint = high ? '#ff308f' : '#03dfff';
+    const markerY = this.project(0, DOUBLE_Y, R)[1] + this.radius(DOUBLE_Y);
+    c.font = '900 ' + Math.max(11, 14 * this.unit) + 'px Orbitron,sans-serif';
+    c.textBaseline = 'middle';
+    c.fillStyle = high ? '#ffdfef' : '#ff80c2';
+    for (const side of [-1, 1]) {
+      const rail = this.project(side < 0 ? 0 : W, DOUBLE_Y)[0];
+      c.textAlign = side < 0 ? 'left' : 'right';
+      path(
+        c,
+        [
+          [rail, markerY],
+          [rail - side * 17, markerY],
+        ],
+        undefined,
+        '#ff308f',
+        3,
+      );
+      c.fillText('2×', rail - side * 21, markerY);
+    }
+    c.textAlign = 'left';
+    // When a ball has passed the bricks, project its next crossing of this
+    // height. A reflected path accounts for ricochets along the side rails.
+    for (const b of board.balls) {
+      if (b.vy <= 0 || b.y >= edge.y || b.y < 380 || edge.y > H) continue;
+      const distance = edge.y - b.y;
+      const steps = Math.ceil(distance / 21);
+      const span = W - 2 * R;
+      for (let i = 1; i <= steps; i++) {
+        const dy = (distance * i) / steps;
+        const unfolded = b.x - R + (dy * b.vx) / b.vy;
+        const bx = R + span - Math.abs((((unfolded % (2 * span)) + 2 * span) % (2 * span)) - span);
+        const [px, py] = this.project(bx, b.y + dy, R);
+        if (i < steps) disc(c, px, py, 1.4, '#abefff88');
+        else {
+          const hit = px >= left && px <= right;
+          const color = hit ? '#53fff6' : '#ff438f';
+          glow(c, px, y - 6, 24, 22, color + 'ae');
+          path(
+            c,
+            [
+              [px - 6, y - 12],
+              [px, y - 6],
+              [px + 6, y - 12],
+            ],
+            undefined,
+            color,
+            2.5,
+          );
+          if (!hit)
+            path(
+              c,
+              [
+                [px - 14, y - 2],
+                [px + 14, y - 2],
+              ],
+              undefined,
+              color,
+              2,
+            );
+        }
+      }
+    }
+    if (edge.y >= 0 && edge.y <= H) {
+      c.shadowColor = tint;
+      c.shadowBlur = 16;
+      path(
+        c,
+        [
+          [left, y - 3],
+          [right, y - 3],
+        ],
+        undefined,
+        tint,
+        6,
+      );
+      path(
+        c,
+        [
+          [left, y - 3],
+          [right, y - 3],
+        ],
+        undefined,
+        '#f0ffff',
+        2,
+      );
+      for (const direction of [-1, 1]) {
+        const end = x + (direction * width) / 2;
+        path(
+          c,
+          [
+            [end, y - 14],
+            [end, y - 3],
+            [end - 16 * direction, y - 3],
+          ],
+          undefined,
+          '#ff47c3',
+          4,
+        );
+      }
+      c.shadowColor = '#ffb900';
+      path(
+        c,
+        [
+          [x - width * 0.11, y - 3],
+          [x + width * 0.11, y - 3],
+        ],
+        undefined,
+        '#ffda55',
+        5,
+      );
+      if (board.slow > 0 || high) {
+        c.shadowBlur = 0;
+        c.fillStyle = '#d5baff';
+        c.font = 'bold 12px system-ui';
+        c.fillText(
+          (high ? '2×  ' : '') + (board.slow > 0 ? 'SLOW  ' + Math.ceil(board.slow) + 's' : ''),
+          left + 10,
+          y - 19,
+        );
+      }
+      if (this.pulse > 0 && !this.reduced) {
+        c.globalAlpha = this.pulse;
+        glow(c, x, y, width * 0.7, 65, '#78faffaa');
+        path(
+          c,
+          [
+            [left, y - 3],
+            [right, y - 3],
+          ],
+          undefined,
+          'white',
+          6,
+        );
+      }
+    }
+    c.restore();
+  }
+
   effect(cue: Cue, pos: Point, color = 3, points?: number) {
+    if (cue === 'perfect' || cue === 'bounce') this.pulse = 1;
     const n = this.reduced ? 0 : cue === 'blast' ? 32 : points ? 14 : 5;
     for (let i = 0; i < n; i++) {
       this.pieces.push({
@@ -419,13 +555,14 @@ export class Renderer {
       });
     }
     if (cue !== 'wall' && cue !== 'bounce') {
-      const label = points
-        ? '+' + points
-        : cue === 'wide'
-          ? 'WIDE PADDLE'
-          : cue === 'split'
-            ? 'MULTIBALL'
-            : 'SHIELD';
+      const labels = {
+        perfect: 'PERFECT +250',
+        slow: 'SLOW MOTION',
+        wide: 'WIDE PADDLE',
+        split: 'MULTIBALL',
+        shield: 'SHIELD',
+      };
+      const label = cue in labels ? labels[cue as keyof typeof labels] : '+' + points;
       this.pieces.push({ ...pos, z: 35, vx: 0, vy: -85, vz: 0, age: 0, color: '#ffffff', label });
     }
   }
@@ -459,31 +596,38 @@ export class Renderer {
     if (this.version !== board.revision) this.buildBlocks(board);
     c.drawImage(this.blocks, 0, 0, this.w, this.h);
     if (board.shield) path(c, [this.project(0, H), this.project(W, H)], undefined, '#22ffdc', 6 * u);
-    this.paddle(board);
+    if (board.edge) this.windowRim(board, dt);
+    else this.paddle(board);
     for (const drop of board.drops) {
       const [x, y] = this.project(drop.x, drop.y, 14);
-      const color = { split: '#ff439c', wide: '#1aebff', shield: '#44ffac' }[drop.kind];
+      const color = { slow: '#bd91ff', split: '#ff439c', wide: '#1aebff', shield: '#44ffac' }[drop.kind];
       glow(c, x, y, 42 * u, 42 * u, color);
       disc(c, x, y, 19 * u, '#ffffff');
       disc(c, x, y, 17 * u, color);
       c.fillStyle = '#10082a';
       c.textAlign = 'center';
       c.font = 'bold ' + 20 * u + 'px sans-serif';
-      c.fillText({ split: '×3', wide: '↔', shield: 'S' }[drop.kind], x, y + 7 * u);
+      c.fillText({ slow: 'Ⅱ', split: '×3', wide: '↔', shield: 'S' }[drop.kind], x, y + 7 * u);
     }
     for (const b of board.balls) {
-      const r = Math.max(this.w < 550 ? 6 : 8, R * u * this.scale(b.y) * 1.1);
+      const r = this.radius(b.y);
       const [x, y] = this.project(b.x, b.y, R + (this.reduced ? 0 : 4 * idle));
       b.trail.forEach((v, i) => {
         const [tx, ty] = this.project(v.x, v.y, R);
-        disc(c, tx, ty, r * (1 - i / 18), 'rgba(93,200,255,' + (0.38 - i * 0.02) + ')');
+        disc(
+          c,
+          tx,
+          ty,
+          r * (1 - i / 18),
+          (b.doubled ? 'rgba(255,55,145,' : 'rgba(93,200,255,') + (0.38 - i * 0.02) + ')',
+        );
       });
-      glow(c, x, y, r * 4.2, r * 4.2, '#02bfff9a');
-      glow(c, x, y, r * 2, r * 2, '#5cecff');
+      glow(c, x, y, r * 4.2, r * 4.2, b.doubled ? '#ff2489bf' : '#02bfff9a');
+      glow(c, x, y, r * 2, r * 2, b.doubled ? '#ff498f' : '#5cecff');
       const orb = c.createRadialGradient(x - r * 0.28, y - r * 0.31, 0, x, y, r);
       orb.addColorStop(0, '#ffffff');
       orb.addColorStop(0.63, '#f5ffff');
-      orb.addColorStop(1, '#7cecff');
+      orb.addColorStop(1, b.doubled ? '#ff97c6' : '#7cecff');
       disc(c, x, y, r, orb);
     }
     this.pieces = this.pieces.filter((piece) => {

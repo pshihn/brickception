@@ -11,7 +11,7 @@ npm ci
 npm run dev
 ```
 
-Open the local URL printed by Vite. Run `npm test` for the physics tests, `npm run build` for a production build in `dist/`, and `npm run preview` to serve it locally.
+Open the local URL printed by Vite. Run `npm run build` for a production build in `dist/` and `npm run preview` to serve it locally.
 
 ## Controls
 
@@ -23,7 +23,17 @@ Open the local URL printed by Vite. Run `npm test` for the physics tests, `npm r
 
 ## Popup Mode
 
-On desktop, allow popups and keep both windows visible. Drag the popup by its title bar to steer both paddles, or use the normal controls in either window. The two boards share lives. The popup starts each serve with a shield. Clear it first to send extra balls to the main board. Closing the popup returns to single-board play.
+**The top of the popup is the paddle.** Keep the window over the lower part of the main board. Drag the title bar left, right, up or down to catch the ball. The glowing line marks the outer edge, including the browser frame. Moving or resizing the window changes the actual catch area. The dotted guide shows where a descending ball will cross that height.
+
+- Dragging sideways also steers the small paddle. Clear both boards with three shared lives. Clear the mini board first for multiball.
+- A gold-center catch earns 250 points and restores the mini board’s shield. A catch above the pink 2× marks turns the ball pink and doubles its brick points until the next return.
+- Catch power-ups on the top edge too. In Popup Mode, the large board gets seven seconds of slow motion (Ⅱ) in place of a wider paddle.
+- Use Space to serve, P to pause, arrow keys or WASD to move, and R to recenter. The browser may restrict scripted moves. In that case, use the title bar.
+- Allow popups on desktop for the separate window. On phones and when popups are blocked, drag the floating board inside the page. Closing the paddle window returns to single-board play.
+
+## Tests
+
+Run `npm test` for the physics, projection and window geometry tests. With Chrome installed, `npm run test:popup` launches a temporary Vite server and runs headless browser checks. These compare the ball’s rendered position against a separate window’s outer bounds, including moves, height changes and resizing. They also exercise missed catches, keyboard controls and the floating fallback.
 
 ## Credits
 

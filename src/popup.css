@@ -1,0 +1,87 @@
+#satellite {
+  position: fixed;
+  inset: 0;
+  background: radial-gradient(ellipse at top, #371660, #090725 85%);
+  color: #fff;
+  display: grid;
+  grid-template-rows: min(26px, 16%) 1fr min(30px, 20%);
+  text-align: center;
+  font:
+    700 clamp(9px, 5vh, 12px) system-ui,
+    sans-serif;
+  user-select: none;
+  touch-action: none;
+  cursor: grab;
+  overflow: hidden;
+  border-top: 2px solid #8fffff;
+}
+#satellite:active {
+  cursor: grabbing;
+}
+#satellite.floating {
+  inset: auto;
+  z-index: 3;
+  width: clamp(164px, min(32dvh, 48vw), 340px);
+  height: clamp(116px, min(22dvh, 36vw), 224px);
+  font-size: clamp(8px, 1.2dvh, 12px);
+  border-radius: 0 0 13px 13px;
+  box-shadow:
+    0 12px 25px #03021aaa,
+    inset 0 0 0 1px #9566fa;
+}
+#satellite canvas {
+  min-height: 0;
+  min-width: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+#satellite .grip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #86fbff;
+  gap: 6px;
+  font-size: 0.9em;
+  letter-spacing: 0.1em;
+  white-space: pre;
+}
+#satellite i {
+  width: 1em;
+  height: 0.3em;
+  border-block: 1px solid #b954df;
+}
+#satellite button {
+  cursor: pointer;
+  padding: 0;
+  background: none;
+  border: none;
+  font: inherit;
+  color: inherit;
+}
+#satellite button:hover {
+  color: #fff;
+  filter: brightness(1.25);
+}
+#satellite .home,
+#satellite .exit {
+  position: absolute;
+  top: 0;
+  font: 500 17px system-ui;
+  width: 24px;
+  line-height: 1.3;
+}
+#satellite .home {
+  left: 0;
+}
+#satellite .exit {
+  right: 0;
+}
+#satellite .action {
+  margin: 0 auto 3px;
+  background: linear-gradient(160deg, #ff358a, #ca0054);
+  color: white;
+  border-radius: 6px;
+  padding: 0 1.2em;
+  font-weight: 800;
+}

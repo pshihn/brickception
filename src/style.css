@@ -596,3 +596,83 @@ h2 {
     transition: none;
   }
 }
+
+#popupHint {
+  display: none;
+}
+body.linked {
+  grid-template-rows: 10% 74% 16%;
+}
+.windowKeys,
+.linked footer > :not(.windowKeys) {
+  display: none !important;
+}
+@media (min-width: 810px) and (pointer: fine) {
+  .linked .windowKeys {
+    display: flex !important;
+    justify-content: space-between;
+    width: min(90vw, calc(620px + 40dvh));
+  }
+  .windowKeys kbd {
+    margin-right: 0.45em;
+  }
+}
+.linked #start {
+  top: 53%;
+  text-align: center;
+}
+.linked #popupHint {
+  display: block;
+  font-size: clamp(11px, 1.7dvh, 17px);
+  font-weight: 700;
+  margin: 0 auto 0.7em;
+  color: #abfaff;
+}
+.linked #launch {
+  font-size: clamp(12px, 1.6dvh, 18px);
+  height: clamp(32px, 5dvh, 52px);
+  padding: 0 1.6em;
+}
+.linked #note {
+  top: 11%;
+  bottom: auto;
+  pointer-events: none;
+  z-index: 4;
+}
+.linked #message:not(:empty) {
+  position: relative;
+  display: block;
+  translate: 0;
+  left: auto;
+  bottom: auto;
+  margin-bottom: 0.7em;
+}
+.linked #message:not(:empty) + #popupHint {
+  display: none;
+}
+@media (max-width: 650px) and (orientation: portrait) {
+  body.linked {
+    grid-template-rows: 14% 70% 16%;
+  }
+}
+.compact-launch #launch,
+.mini-launch #start {
+  display: none;
+}
+.compact-launch #start {
+  top: 48%;
+}
+.linked #arena {
+  max-height: var(--room, 100%);
+  max-width: calc(var(--room, 100vw) * 2.35);
+  container-type: size;
+}
+@container (height < 390px) {
+  .linked #popupHint {
+    font-size: 10px;
+  }
+  .linked #launch {
+    font-size: 11px;
+    height: 29px;
+  }
+}

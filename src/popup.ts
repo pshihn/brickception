@@ -1,90 +1,226 @@
 import { Renderer } from './render';
-import { W, type Board } from './game';
+import { clamp, type Board } from './game';
+import { Desktop, relativeTop } from './desktop';
+import type { RectTop } from './projection';
+import panelStyle from './popup.css?inline';
 
 interface Controls {
-  move: (x: number) => void;
   action: () => void;
   key: (e: KeyboardEvent) => void;
   up: (e: KeyboardEvent) => void;
   blur: () => void;
+  close: () => void;
 }
 
-// A single owner for physics means both windows pause, score and serve on the same tick.
+const desktop = new Desktop();
+window.addEventListener('pointermove', (event) => desktop.calibrate(window, event));
+window.addEventListener('pointerdown', (event) => desktop.calibrate(window, event));
+window.addEventListener('resize', () => desktop.reset());
+
+function workArea() {
+  const display = screen as Screen & { availLeft?: number; availTop?: number };
+  const left = display.availLeft ?? 0;
+  const top = display.availTop ?? 0;
+  return { left, top, right: left + display.availWidth, bottom: top + display.availHeight };
+}
+
+function centered(canvas: DOMRect, width: number, height: number, native: boolean) {
+  const origin = native ? desktop.origin(window) : { left: 0, top: 0, zoom: 1 };
+  const area = native ? workArea() : { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
+  return {
+    left: Math.round(
+      clamp(
+        origin.left + (canvas.left + canvas.width / 2) * origin.zoom - width / 2,
+        area.left,
+        area.right - width,
+      ),
+    ),
+    top: Math.round(
+      Math.min(origin.top + (canvas.top + canvas.height * 0.78) * origin.zoom, area.bottom - height - 8),
+    ),
+  };
+}
+
+// The opener owns both simulations. Input may request a move, but only the
+// frame measured from the browser is allowed to change the collision surface.
 export class PaddleWindow {
   readonly renderer: Renderer;
-  private lastX: number;
+  private panel: HTMLElement;
   private label: HTMLElement;
   private button: HTMLButtonElement;
+  private observer: ResizeObserver;
+  private drag?: { dx: number; dy: number };
+  private remainder = { x: 0, y: 0 };
 
-  static open(controls: Controls) {
-    const width = Math.round(Math.min(380, Math.max(280, screen.availWidth * 0.225)));
-    const height = Math.round(width * 0.82);
-    const left = screen.availWidth - width - 12;
-    const top = screen.availHeight - height - 105;
-    const win = window.open(
-      '',
-      '_blank',
-      `popup=yes,width=${width},height=${height},left=${left},top=${top}`,
-    );
-    if (!win || win.closed) return;
-    return new PaddleWindow(win, controls);
+  static open(main: Renderer, controls: Controls) {
+    const canvas = main.canvas.getBoundingClientRect();
+    let win: Window | null = null;
+    if (!matchMedia('(pointer: coarse) and (max-width: 900px)').matches) {
+      const width = Math.round(clamp(canvas.width * 0.31, 236, 380));
+      const height = Math.round(clamp(innerHeight * 0.21, 120, 222));
+      const { left, top } = centered(canvas, width, height, true);
+      try {
+        win = window.open('', '_blank', `popup=yes,width=${width},height=${height},left=${left},top=${top}`);
+      } catch {
+        // A sandboxed embed may throw instead of returning null.
+        win = null;
+      }
+      if (win?.closed) win = null;
+      // Some browsers open a full tab instead. A tab can't overlap the game.
+      if (win && win.innerWidth >= innerWidth * 0.9 && win.innerHeight >= innerHeight * 0.9) {
+        win.close();
+        win = null;
+      }
+    }
+    return new PaddleWindow(win, main, controls);
   }
 
   private constructor(
-    readonly win: Window,
-    private controls: Controls,
+    readonly win: Window | null,
+    private main: Renderer,
+    controls: Controls,
   ) {
-    this.lastX = win.screenX;
-    const doc = win.document;
-    doc.title = 'Brickception • Paddle window';
-    doc.body.innerHTML = `
-      <style>
-        body{margin:0;background:radial-gradient(ellipse at top,#331453,#07051f);color:white;
-          display:grid;grid-template-rows:14% 72% 14%;height:100dvh;text-align:center;
-          font:bold clamp(10px,4vh,16px) system-ui;user-select:none}
-        span,button{margin:auto}
-        span{letter-spacing:.06em;color:#52faff}
-        canvas{width:96%;height:100%;margin:auto;touch-action:none}
-        button{border:0;background:none;color:white;font:inherit;cursor:pointer}
-      </style>
-      <span></span><canvas aria-label="Second game board"></canvas><button></button>`;
-    this.label = doc.querySelector('span')!;
-    this.button = doc.querySelector('button')!;
-    const canvas = doc.querySelector('canvas')!;
-    this.renderer = new Renderer(canvas);
+    const doc = this.win?.document ?? document;
+    if (this.win) {
+      doc.title = 'Brickception • Drag this window to catch the ball';
+      doc.body.style.margin = '0';
+      doc.body.style.overflow = 'hidden';
+      this.win.onkeydown = controls.key;
+      this.win.onkeyup = controls.up;
+      this.win.onblur = controls.blur;
+    }
+    const panel = (this.panel = doc.createElement('section'));
+    panel.id = 'satellite';
+    panel.classList.toggle('floating', !this.win);
+    panel.setAttribute('aria-label', 'Paddle window');
+    panel.innerHTML = `
+      <style>${panelStyle}</style>
+      <div class="grip"><i></i><span></span><i></i>
+        <button class="home" title="Recenter window (R)" aria-label="Recenter window">⌖</button>
+        <button class="exit" aria-label="Close paddle window">×</button>
+      </div>
+      <canvas aria-label="Second game board"></canvas>
+      <button class="action"></button>`;
+    doc.body.append(panel);
+    this.label = panel.querySelector('span')!;
+    this.button = panel.querySelector('.action')!;
     this.button.onclick = controls.action;
-    canvas.onpointermove = (e) => controls.move(this.renderer.pointer(e.clientX));
-    canvas.onpointerdown = (e) => {
-      canvas.setPointerCapture(e.pointerId);
-      controls.move(this.renderer.pointer(e.clientX));
+    panel.querySelector<HTMLButtonElement>('.home')!.onclick = () => this.center();
+    panel.querySelector<HTMLButtonElement>('.exit')!.onclick = controls.close;
+    const canvas = panel.querySelector('canvas')!;
+    this.renderer = new Renderer(canvas);
+    this.observer = new ResizeObserver(() => this.renderer.resize());
+    this.observer.observe(canvas);
+    if (!this.win) this.center();
+
+    // The content is an extra grab handle, including in the embedded fallback.
+    panel.onpointerdown = (e) => {
+      if ((e.target as Element).closest('button') || e.button !== 0) return;
+      const rect = this.bounds();
+      this.drag = {
+        dx: (this.win ? e.screenX : e.clientX) - rect.left,
+        dy: (this.win ? e.screenY : e.clientY) - rect.top,
+      };
+      panel.setPointerCapture(e.pointerId);
     };
-    win.onkeydown = controls.key;
-    win.onkeyup = controls.up;
-    win.onblur = controls.blur;
-    win.onresize = () => this.renderer.resize();
+    panel.onpointermove = (e) => {
+      if (!this.drag) return;
+      this.moveTo(
+        (this.win ? e.screenX : e.clientX) - this.drag.dx,
+        (this.win ? e.screenY : e.clientY) - this.drag.dy,
+      );
+    };
+    panel.onlostpointercapture = () => (this.drag = undefined);
   }
 
   connected() {
-    // The player can close, reload or navigate the standalone window.
     try {
-      return !this.win.closed && this.label.ownerDocument === this.win.document && this.label.isConnected;
+      return (
+        this.panel.isConnected &&
+        (!this.win || (!this.win.closed && this.panel.ownerDocument === this.win.document))
+      );
     } catch {
       return false;
     }
   }
 
-  track() {
-    const x = this.win.screenX;
-    if (x !== this.lastX) {
-      this.lastX = x;
-      const left = (screen as Screen & { availLeft?: number }).availLeft ?? 0;
-      this.controls.move((W * (x - left)) / Math.max(1, screen.availWidth - this.win.outerWidth));
+  close() {
+    this.observer.disconnect();
+    if (this.win && this.connected()) this.win.close();
+    else this.panel.remove();
+  }
+
+  private bounds() {
+    if (!this.win) return this.panel.getBoundingClientRect();
+    return {
+      left: this.win.screenX,
+      top: this.win.screenY,
+      width: this.win.outerWidth,
+      height: this.win.outerHeight,
+    };
+  }
+
+  private moveTo(x: number, y: number) {
+    if (this.win) {
+      try {
+        this.win.moveTo(Math.round(x), Math.round(y));
+      } catch {
+        /* Native title bar drags still work when scripted moves are blocked. */
+      }
+    } else {
+      const { width, height } = this.bounds();
+      this.panel.style.left = clamp(x, 0, innerWidth - width) + 'px';
+      this.panel.style.top = clamp(y, 0, innerHeight - height) + 'px';
     }
+  }
+
+  center() {
+    this.win?.focus();
+    const { width, height } = this.bounds();
+    const { left, top } = centered(this.main.canvas.getBoundingClientRect(), width, height, !!this.win);
+    this.moveTo(left, top);
+  }
+
+  nudge(vx: number, vy: number, dt: number) {
+    const rect = this.bounds();
+    const speed = this.main.canvas.clientWidth * (this.win ? desktop.origin(window).zoom : 1) * 0.93;
+    const dx = vx * dt * speed + this.remainder.x;
+    const dy = vy * dt * speed + this.remainder.y;
+    this.remainder = { x: dx - Math.round(dx), y: dy - Math.round(dy) };
+    this.moveTo(rect.left + dx, rect.top + dy);
+  }
+
+  // The OS may constrain the initial position to make room for the title
+  // bar and dock. Only fit at setup. Tracking the window must never move the board.
+  initialRoom() {
+    return Math.max(this.main.canvas.clientHeight * 0.58, this.localFrame().top / 0.78);
+  }
+
+  private localFrame() {
+    const canvas = this.main.canvas.getBoundingClientRect();
+    const frame: RectTop = this.bounds();
+    const origin = this.win ? desktop.origin(window) : { left: 0, top: 0, zoom: 1 };
+    return relativeTop(origin, canvas, frame);
+  }
+
+  measure() {
+    return this.main.edge(this.localFrame());
+  }
+
+  flash(perfect: boolean) {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    this.panel.animate(
+      [
+        { boxShadow: 'inset 0 20px 36px ' + (perfect ? '#ffcc38' : '#00f5ff') },
+        { boxShadow: 'inset 0 0 0 transparent' },
+      ],
+      { duration: 360 },
+    );
   }
 
   draw(board: Board, dt: number, idle: number, lives: number, action: string) {
     this.renderer.draw(board, dt, idle);
-    const label = board.clear ? 'BOARD CLEAR!' : `PADDLE WINDOW   •   ${lives} ♥`;
+    const label = board.clear ? 'BOARD CLEAR!' : `DRAG TO MOVE  ·  ${lives} ♥`;
     if (this.label.textContent !== label) this.label.textContent = label;
     if (this.button.textContent !== action) this.button.textContent = action;
   }

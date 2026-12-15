@@ -2,6 +2,8 @@ import type { Cue } from './game';
 
 const tones = {
   wall: [260],
+  perfect: [523, 784, 1047],
+  slow: [880, 660, 440],
   bounce: [350, 525],
   brick: [700],
   blast: [200, 132, 75],
