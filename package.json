@@ -1,34 +1,25 @@
 {
   "name": "brickception",
-  "version": "0.1.0",
-  "description": "bricks game with two windows",
-  "main": "index.js",
+  "version": "1.0.0",
+  "description": "A 3D brick breaker with a second game inside the paddle window",
+  "type": "module",
   "scripts": {
-    "build": "tsc && rollup -c",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "node --experimental-strip-types --test tests/*.test.mjs",
+    "format": "prettier --write src index.html tests"
   },
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/pshihn/brickception.git"
-  },
-  "keywords": [
-    "bricks",
-    "game"
-  ],
+  "repository": "github:pshihn/brickception",
   "author": "Preet Shihn <preetshihn@gmail.com>",
-  "license": "MIT",
-  "bugs": {
-    "url": "https://github.com/pshihn/brickception/issues"
-  },
-  "homepage": "https://github.com/pshihn/brickception#readme",
-  "devDependencies": {
-    "rollup": "^1.14.2",
-    "rollup-plugin-node-resolve": "^5.0.1",
-    "rollup-plugin-terser": "^5.0.0",
-    "tslint": "^5.16.0",
-    "typescript": "^3.4.5"
-  },
+  "license": "BSD-2-Clause",
   "dependencies": {
-    "windtalk": "^1.1.1"
+    "@fontsource/orbitron": "^5.3.1",
+    "@fontsource/space-grotesk": "^5.2.0"
+  },
+  "devDependencies": {
+    "prettier": "3.10.2",
+    "typescript": "5.9.3",
+    "vite": "^7.3.8"
   }
 }

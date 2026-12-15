@@ -1,260 +1,126 @@
 <!doctype html>
 <html lang="en">
-
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, minimum-scale=1, initial-scale=1, user-scalable=yes">
-  <title>Brickception</title>
-  <meta name="description" content="A fun take on the classic bricks breakout game with popup windows!">
-  <link rel="icon" href="/media/fav.jpg" type="image/jpg">
-  <meta property="og:title" content="Brickception">
-  <meta property="og:description" content="A fun take on the classic bricks breakout game with popup windows!">
-  <meta property="og:type" content="website">
-  <meta property="og:url" content="https://brickception.xyz">
-  <meta property="og:image" content="https://brickception.xyz/media/logo.jpg">
-  <meta property="og:image:width" content="500">
-  <meta property="og:image:height" content="233">
-  <meta name="twitter:card" content="summary">
-  <meta name="twitter:title" content="Brickception">
-  <meta name="twitter:description" content="A fun take on the classic bricks breakout game with popup windows!">
-  <meta name="twitter:image" content="https://brickception.xyz/media/logo.jpg">
-  <meta name="twitter:image:width" content="500">
-  <meta name="twitter:image:height" content="233">
-</head>
-
-<body>
-  <style>
-    body {
-      margin: 0;
-      font-family: system-ui, sans-serif;
-      font-weight: 300;
-      line-height: 1.5;
-      background: #000;
-      color: white;
-      font-size: 18px;
-    }
-
-    article {
-      padding: 0 10px;
-    }
-
-    header {
-      max-width: 400px;
-      margin: 0 auto;
-      box-sizing: border-box;
-      position: relative;
-    }
-
-    header img {
-      display: block;
-      width: 100%;
-      box-sizing: border-box;
-    }
-
-    #headerGrad {
-      background: linear-gradient(rgba(0, 0, 0, 0), rgba(0, 0, 0, 1));
-      position: absolute;
-      bottom: 0;
-      left: 0;
-      right: 0;
-      height: 2px;
-    }
-
-    h1 {
-      text-align: center;
-      margin: 0;
-      color: #00FFFF;
-      font-weight: 400;
-      font-size: 30px;
-      position: absolute;
-      top: 50%;
-      left: 0;
-      right: 0;
-      line-height: 1;
-      margin-top: -15px;
-      text-shadow: 0px 0px 12px #00FFFF;
-    }
-
-    h2 {
-      margin: 0;
-      font-weight: 300;
-      text-transform: capitalize;
-      font-size: 28px;
-      color: #00FFFF;
-    }
-
-    section {
-      max-width: 500px;
-      margin: 1em auto;
-    }
-
-    mark {
-      color: #00FFFF;
-      background: none;
-    }
-
-    video {
-      display: block;
-      max-width: 320px;
-      margin: 0 auto;
-    }
-
-    button {
-      cursor: pointer;
-      font-size: 16px;
-      text-transform: uppercase;
-      letter-spacing: 1.5px;
-      background: #00ffff;
-      border: none;
-      color: #263238;
-      padding: 16px;
-      box-shadow: 0 3px 4px 0 rgba(0, 0, 0, 0.14), 0 1px 8px 0 rgba(0, 0, 0, 0.12), 0 3px 3px -2px rgba(0, 0, 0, 0.4);
-      border-radius: 3px;
-    }
-
-    .hidden {
-      display: none;
-    }
-
-    main {
-      padding: 32px 0 16px;
-      display: -ms-flexbox;
-      display: -webkit-flex;
-      display: flex;
-      -ms-flex-direction: row;
-      -webkit-flex-direction: row;
-      flex-direction: row;
-      -ms-flex-align: center;
-      -webkit-align-items: center;
-      align-items: center;
-      max-width: 900px;
-      margin: 0 auto;
-    }
-
-    .flex {
-      -ms-flex: 1 1 0.000000001px;
-      -webkit-flex: 1;
-      flex: 1;
-      -webkit-flex-basis: 0.000000001px;
-      flex-basis: 0.000000001px;
-    }
-
-    .videoCell {
-      padding: 0 16px 0 0;
-    }
-
-    #vidover {
-      position: absolute;
-      bottom: 0;
-      left: 0;
-      right: 0;
-      height: 2px;
-      background: #000;
-    }
-
-    .scoreCard {
-      font-size: 18px;
-      padding: 16px 0;
-      letter-spacing: 1.25px;
-      text-transform: uppercase;
-      max-width: 320px;
-    }
-
-    .scoreCard button:not(:last-child) {
-      margin-right: 4px;
-    }
-
-    a,
-    a:hover,
-    a:visited {
-      color: inherit;
-      text-decoration: none;
-      box-shadow: 0 1px #00FFFF;
-    }
-
-    @media (max-width: 700px) {
-      main {
-        -ms-flex-direction: column;
-        -webkit-flex-direction: column;
-        flex-direction: column;
-      }
-
-      #launchSection {
-        text-align: center;
-      }
-    }
-  </style>
-
-  <article>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#08051e" />
+    <title>Brickception • Neon Arcade</title>
+    <meta
+      name="description"
+      content="Smash your way through six neon brick worlds. Play solo or control a second game in a popup window."
+    />
+    <link rel="icon" href="./mark.svg" type="image/svg+xml" />
+  </head>
+  <body>
+    <svg class="icons" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <symbol id="windows" viewBox="0 0 24 24">
+        <rect x="9" y="9" width="12" height="11" rx="2" />
+        <path d="M15 6V5a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h2" />
+      </symbol>
+      <symbol id="volume" viewBox="0 0 24 24">
+        <path d="M3 9h4l5-4v14l-5-4H3zM16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14" />
+      </symbol>
+      <symbol id="mute" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM16 10l5 5m0-5-5 5" /></symbol>
+      <symbol id="expand" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5" /></symbol>
+      <symbol id="shrink" viewBox="0 0 24 24"><path d="M9 4v5H4m16 0h-5V4m0 16v-5h5M4 15h5v5" /></symbol>
+      <symbol id="question" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9.5" />
+        <path d="M9 9a3 3 0 1 1 4 2.8q-1 .5-1 1.7M12 17v.1" />
+      </symbol>
+      <symbol id="grid" viewBox="0 0 24 24">
+        <rect x="3" y="3" width="7" height="7" rx="1" />
+        <rect x="14" y="3" width="7" height="7" rx="1" />
+        <rect x="3" y="14" width="7" height="7" rx="1" />
+        <rect x="14" y="14" width="7" height="7" rx="1" />
+      </symbol>
+      <symbol id="play" viewBox="0 0 24 24">
+        <path d="M5 3.8Q5 2 7 3l14 8q2 1 0 2L7 21q-2 1-2-1z" fill="currentColor" stroke="none" />
+      </symbol>
+      <symbol id="pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="4" /></symbol>
+      <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6" /></symbol>
+      <symbol id="mouse" viewBox="0 0 24 24">
+        <rect x="5" y="2" width="14" height="20" rx="7" />
+        <path d="M12 6v4" />
+      </symbol>
+      <symbol id="heart" viewBox="0 0 13 11">
+        <path
+          fill="currentColor"
+          stroke="none"
+          d="M1 1H2V0H5V1H6V2H7V1H8V0H11V1H12V2H13V5H12V6H11V7H10V8H9V9H8V10H7V11H6V10H5V9H4V8H3V7H2V6H1V5H0V2H1Z"
+        />
+        <path fill="#ffadcf" stroke="none" d="M2 2h2v1H3v1H2z" />
+      </symbol>
+    </svg>
+    <canvas id="sky" aria-hidden="true"></canvas>
     <header>
-      <img alt="Brickception logo" src="./media/neon.jpg">
-      <h1>BRICKCEPTION</h1>
-      <div id="headerGrad"></div>
+      <h1>
+        <img src="./mark.svg" alt="" /><span>Brick<b>ception</b></span>
+      </h1>
+      <nav aria-label="Game controls">
+        <button id="popup" aria-pressed="false" title="Play a second board in a popup">
+          <svg><use href="#windows" /></svg>Popup Mode<i></i>
+        </button>
+        <button id="pauseButton" title="Pause" aria-label="Pause game" hidden>
+          <svg><use href="#pause" /></svg>
+        </button>
+        <button id="levelButton" title="Select level" aria-label="Select level">
+          <svg><use href="#grid" /></svg>
+        </button>
+        <button id="sound" title="Mute" aria-label="Mute sound">
+          <svg><use href="#volume" /></svg>
+        </button>
+        <button id="help" title="How to play" aria-label="How to play">
+          <svg><use href="#question" /></svg>
+        </button>
+        <button id="fullscreen" title="Fullscreen" aria-label="Fullscreen">
+          <svg><use href="#expand" /></svg>
+        </button>
+      </nav>
     </header>
     <main>
-      <div class="videoCell">
-        <div style="position: relative;">
-          <video autoplay muted playsinline loop src="./media/clip1.mp4"></video>
-          <div id="vidover"></div>
+      <section class="hud" aria-label="Game status">
+        <div class="stat">Score<strong id="score">000000</strong></div>
+        <button id="current" aria-label="Choose level">
+          <span class="title"><i></i>Level <b id="number">01</b><i></i></span>
+          <span id="name">Neon Valley</span>
+        </button>
+        <div class="stat">
+          Lives
+          <span id="lives"
+            ><svg><use href="#heart" /></svg><svg><use href="#heart" /></svg><svg><use href="#heart" /></svg
+          ></span>
+        </div>
+      </section>
+      <div id="arena">
+        <canvas id="game" aria-label="Brickception game board"></canvas>
+        <div id="start">
+          <span id="message" role="status"></span>
+          <button id="launch" class="primary">
+            <svg><use href="#play" /></svg><span>Launch Ball</span>
+          </button>
         </div>
       </div>
-      <div class="flex">
-        <section>
-          <p>Brickception is a fun take on the classic breakout game with popup windows!</p>
-          <p>
-            <mark>Enable popup windows to play this game.</mark>
-            Two popup windows are launched - the main game window and the paddle window. (Sorry, you cannot play this
-            game where popups are not supported, e.g., mobile devices)
-          </p>
-          <p><mark>Paddle window has a nested game!</mark> You need to win in both the windows.</p>
-          <p>
-            <mark>Moving the paddle window moves the paddle.</mark>
-            The ball of the main window bounces off the top of the paddle window.
-          </p>
-        </section>
-        <section id="launchSection">
-          <button id="launchButton">Launch game</button>
-        </section>
-        <section style="border-top: 1px solid #777; margin-top: 40px;">
-          <p>
-            Developed by <a href="https://twitter.com/preetster" target="_blank" rel="noopener">Preet Shihn</a>
-            <br>
-            Original concept by <a href="https://twitter.com/Reputeless" target="_blank" rel="noopener">Ryo Suzuki</a>
-            <br>
-            Source code <a href="https://github.com/pshihn/brickception" target="_blank" rel="noopener">available on
-              GitHub</a>
-          </p>
-        </section>
-      </div>
     </main>
-
-    <div id="gameView" class="hidden">
-      <section class="scoreCard">
-        <h2 id="stateTitle"></h2>
-        <p>Level: <mark id="level"></mark></p>
-        <p>Balls left: <mark id="balls"></mark></p>
-        <p>Score: <mark id="score"></mark></p>
-        <p>High Score: <mark id="hiscore"></mark></p>
-      </section>
-      <section class="scoreCard">
-        <button id="stopButton" class="hidden">Quit</button>
-        <button id="homeButton" class="hidden">Home</button>
-        <button id="replayButton" class="hidden">Play again</button>
-      </section>
-    </div>
-  </article>
-  <script type="module" async src="bin/home.js"></script>
-  <!-- <script async src="dist/home.js"></script> -->
-
-  <!-- Global site tag (gtag.js) - Google Analytics -->
-  <script defer src="https://www.googletagmanager.com/gtag/js?id=UA-134693493-2"></script>
-  <script>
-    window.dataLayer = window.dataLayer || [];
-    function gtag() { dataLayer.push(arguments); }
-    gtag('js', new Date());
-    gtag('config', 'UA-134693493-2');
-  </script>
-
-</body>
-
+    <footer>
+      <div class="desktop">
+        <span
+          ><svg><use href="#mouse" /></svg> or <kbd>←</kbd><kbd>→</kbd> Move</span
+        >
+        <span><kbd>Space</kbd> Launch</span>
+        <span><kbd>P</kbd> Pause</span>
+      </div>
+      <div class="touch">Drag to move &nbsp; • &nbsp; Tap to launch</div>
+    </footer>
+    <dialog>
+      <button id="closeButton" title="Close" aria-label="Close">
+        <svg><use href="#close" /></svg>
+      </button>
+      <small id="eyebrow"></small>
+      <h2></h2>
+      <section id="contents"></section>
+      <div id="actions"></div>
+    </dialog>
+    <div id="note" role="status" hidden></div>
+    <script type="module" src="./src/app.ts"></script>
+  </body>
 </html>

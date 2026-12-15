@@ -1,313 +1,235 @@
-import { Model, Ball, Paddle, GameState, Brick, GameConfig } from './model.js';
-import { GameWindow, BaseWindow } from './window.js';
-import { $ } from './utils.js';
-import { link, expose } from 'windtalk';
+// World coordinates are shared by the physics and the perspective cameras.
+export const W = 1000,
+  H = 850,
+  PADDLE_Y = 776,
+  R = 12;
+export const levels = [
+  {
+    name: 'Neon Valley',
+    popup: ['44*44', '33.33', '.2*2.'],
+    rows: ['0000000000', '1111111111', '2222222222', '3333333333', '4444444444'],
+  },
+  {
+    name: 'Solar Flare',
+    popup: ['1.0.1', '01*10', '.202.'],
+    rows: ['1..2222..1', '01.1**1.10', '4010000104', '.40*44*04.', '..430034..', '...4334...'],
+  },
+  {
+    name: 'Twin Peaks',
+    popup: ['.4.4.', '3*3*3', '0.#.0'],
+    rows: ['..3....3..', '.343..343.', '34#4334#43', '4*04..40*4', '004.##.400', '04.3333.40'],
+  },
+  {
+    name: 'Star Circuit',
+    popup: ['22*22', '0.#.0', '*444*'],
+    rows: ['22*2..2*22', '#..1..1..#', '0.011110.0', '0.0*##*0.0', '4..0..0..4', '33*3..3*33'],
+  },
+  {
+    name: 'Hyperdrive',
+    popup: ['33#33', '.4*4.', '.#0#.'],
+    rows: ['3#33**33#3', '.434..434.', '..404404..', '#..*00*..#', '1#..##..#1', '21#....#12'],
+  },
+  {
+    name: 'Supernova',
+    popup: ['0*#*0', '1.#.1', '2*3*2'],
+    rows: ['0*0####0*0', '101.**.101', '#212..212#', '3#232232#3', '43*3443*34', '.443##344.'],
+  },
+];
+export type Drop = 'wide' | 'split' | 'shield';
+export interface Point {
+  x: number;
+  y: number;
+}
+export interface Ball extends Point {
+  vx: number;
+  vy: number;
+  trail: Point[];
+}
+export interface Brick extends Point {
+  w: number;
+  h: number;
+  color: number;
+  hits: number;
+  bomb: boolean;
+}
+export interface Pickup extends Point {
+  kind: Drop;
+}
+export type Cue = 'bounce' | 'wall' | 'brick' | 'blast' | 'armor' | Drop;
+export type Effect = (cue: Cue, at: Point, color?: number, points?: number) => void;
+export const clamp = (x: number, min: number, max: number) => Math.max(min, Math.min(max, x));
 
-export class Game implements GameWindow {
-  private gameModel?: Model;
-  private config?: GameConfig;
-  private gameState: GameState;
-  private brickCanvas: HTMLCanvasElement;
-  private ballCanvas: HTMLCanvasElement;
-  private overlay?: HTMLDivElement;
-  private bricksDrawnOnce = false;
-  private running = false;
-  private bricksLeft = 0;
-  private root: BaseWindow;
-  private refWinWidth = 0;
-  private refWinHeight = 0;
-  private pendingWindowResize = false;
-  private baseSpeed = 1;
-  private lastUpdated: number = 0;
+function ball(x: number, y: number, angle: number, speed: number): Ball {
+  return { x, y, vx: speed * Math.sin(angle), vy: -speed * Math.cos(angle), trail: [] };
+}
 
-  constructor(brickCanvas: HTMLCanvasElement, ballCanvas: HTMLCanvasElement) {
-    this.brickCanvas = brickCanvas;
-    this.ballCanvas = ballCanvas;
-    this.root = link(window.opener);
-    this.gameState = { level: 1, livesLeft: 5, score: 0 };
-    // expose the GameWindow interface to the base engine window 
-    expose(this);
-  }
+export class Board {
+  bricks: Brick[] = [];
+  balls: Ball[] = [];
+  drops: Pickup[] = [];
+  paddle = W / 2;
+  shield = false;
+  wide = 0;
+  revision = 0;
+  private combo = 0;
+  private emptyReturns = 0;
+  private broken = 0;
+  private readonly speed: number;
+  private readonly mini: boolean;
+  private readonly emit: Effect;
 
-  initialize(config: GameConfig, state: GameState): void {
-    this.setState(state);
-    this.config = config;
-
-    const width = window.innerWidth;
-    const height = window.innerHeight;
-    this.brickCanvas.width = width;
-    this.brickCanvas.height = height;
-    this.ballCanvas.width = width;
-    this.ballCanvas.height = height;
-    this.brickCanvas.style.opacity = '1';
-    this.ballCanvas.style.opacity = '1';
-    this.refWinWidth = window.outerWidth;
-    this.refWinHeight = window.outerHeight;
-
-    // initialize bricks
-    const bricksPerRow = Math.floor((width + this.config.brickGap) / (this.config.brickWidth + this.config.brickGap));
-    const rowWidth = (bricksPerRow * this.config.brickWidth) + ((bricksPerRow - 1) * this.config.brickGap);
-    const offset = Math.floor((width - rowWidth) / 2);
-    const bricks: Brick[] = [];
-    for (let i = 0; i < this.config.rowCount; i++) {
-      const color = `hsl(${(i + (this.config.paddleWindow ? this.config.rowCount : 0)) * Math.round(360 / (this.config.rowCount * 2))}, 80%, 70%)`;
-      for (let j = 0; j < bricksPerRow; j++) {
-        bricks.push({
-          broken: false,
-          color,
-          x: offset + j * (this.config.brickWidth + this.config.brickGap),
-          y: this.config.brickGap + i * (this.config.brickGap + this.config.brickHeight)
+  constructor(level: number, mini: boolean, emit: Effect) {
+    this.mini = mini;
+    this.emit = emit;
+    const rows = mini ? levels[level].popup : levels[level].rows;
+    this.speed = (mini ? 345 : 510) + level * 34;
+    const cell = 940 / rows[0].length,
+      depth = mini ? 95 : 62;
+    rows.forEach((row, i) =>
+      [...row].forEach((type, j) => {
+        if (type === '.') return;
+        this.bricks.push({
+          x: 30 + cell * (j + 0.5),
+          y: 75 + depth * (i + 0.5),
+          w: cell - 7,
+          h: depth - 23,
+          hits: type === '#' ? 2 : 1,
+          bomb: type === '*',
+          color: type === '#' ? 5 : type === '*' ? 0 : Number(type),
         });
-      }
-    }
-    const ball: Ball = {
-      radius: this.config.ballRadius,
-      x: 0,
-      y: 0,
-      dx: 0,
-      dy: 0
-    };
-    const paddle: Paddle = {
-      height: 6,
-      width: 70,
-      x: Math.round(width / 2) - 15,
-      y: height - 10
-    };
-    this.bricksLeft = bricks.length;
-    this.gameModel = { ball, paddle, bricks, width, height };
-    this.bricksDrawnOnce = false;
-    this.resetBall();
-    this.draw(false);
+      }),
+    );
+    this.serve();
   }
 
-  private get model(): Model {
-    return this.gameModel!;
+  get width() {
+    return (this.mini ? 335 : 195) + (this.wide > 0 ? 105 : 0);
+  }
+  get clear() {
+    return this.bricks.length === 0;
   }
 
-  private start() {
-    if (!this.running) {
-      this.running = true;
-      this.nextFrame();
-    }
+  serve() {
+    this.drops = [];
+    this.wide = this.combo = this.emptyReturns = 0;
+    this.shield = this.mini && !this.clear;
+    this.balls = this.clear ? [] : [ball(this.paddle, PADDLE_Y - 40, this.mini ? -0.39 : 0.36, this.speed)];
   }
 
-  stop() {
-    this.running = false;
+  move(x: number, ready: boolean) {
+    this.paddle = clamp(x, this.width / 2, W - this.width / 2);
+    if (ready && this.balls.length) this.balls[0].x = this.paddle;
   }
 
-  private resetBall() {
-    const ball = this.model.ball;
-    const baseSpeed = this.config!.baseSpeed + (this.gameState.level - 1) * 0.75;
-    ball.x = Math.round(this.model.width / 2);
-    ball.y = 10 + this.config!.rowCount * (this.config!.brickHeight + this.config!.brickGap);
-    ball.dy = baseSpeed;
-    ball.dx = (0.2 + Math.random() * 0.2) * baseSpeed * (Math.random() > 0.5 ? -1 : 1);
-    this.baseSpeed = baseSpeed;
-    this.lastUpdated = 0;
-  }
-
-  // This is to ensure that if the user resizes the window, the size is restored
-  private ensureWindowSize() {
-    if (this.refWinHeight && this.refWinWidth && (!this.pendingWindowResize)) {
-      if (this.refWinWidth !== window.outerWidth || this.refWinHeight !== window.outerHeight) {
-        this.pendingWindowResize = true;
-        setTimeout(() => {
-          this.pendingWindowResize = false;
-          window.resizeTo(this.refWinWidth, this.refWinHeight);
-        }, 500);
-      }
-    }
-  }
-
-  private now(): number {
-    return (performance && performance.now) ? performance.now() : Date.now();
-  }
-
-  // Update ball and brick state
-  // i.e. detect collisions and update positions
-  private update(): boolean {
-    const ball = this.model.ball;
-    const paddle = this.model.paddle;
-    const now = this.now();
-    let speedGain = 1;
-    const dt = now - this.lastUpdated;
-    if (this.lastUpdated > 0 && dt < 1000) {
-      speedGain = 60 * dt / 1000;
-    }
-    const newX = ball.x + ball.dx * speedGain;
-    let newY = ball.y + ball.dy * speedGain;
-    this.lastUpdated = now;
-
-    // collision detection
-    let collisionDirection = 0;
-    // no need to check for brick collision if ball is below the lowest row
-    if (ball.y <= (10 + this.config!.rowCount * (this.config!.brickHeight + this.config!.brickGap))) {
-      for (let i = 0; i < this.model.bricks.length; i++) {
-        const brick = this.model.bricks[i];
-        if (!brick.broken) {
-          const dx = ball.x - Math.max(brick.x, Math.min(ball.x, brick.x + this.config!.brickWidth));
-          const dy = ball.y - Math.max(brick.y, Math.min(ball.y, brick.y + this.config!.brickHeight));
-          const collides = (dx * dx + dy * dy) < (ball.radius * ball.radius);
-          if (collides) {
-            brick.broken = true;
-            collisionDirection = ((ball.y >= brick.y) && (ball.y <= (brick.y + this.config!.brickHeight))) ? -1 : 1;
-            this.bricksLeft--;
-            this.root.hit(this.bricksLeft > 0 ? true : false);
-            break;
-          }
-        }
-      }
-    }
-    const dxDirection = ball.dx > 0 ? 1 : -1;
-    if (collisionDirection) {
-      if (collisionDirection < 0) {
-        ball.dx = -ball.dx;
-      } else {
-        ball.dy = -ball.dy;
-      }
-    } else {
-      // side wall collision
-      if (newX > this.model.width - ball.radius || newX < ball.radius) {
-        ball.dx = -ball.dx;
-      }
-      if (newY < ball.radius) {
-        // ceiling collision
-        ball.dy = -ball.dy;
-      } else if (newY >= (paddle.y - ball.radius) && newY < paddle.y + paddle.height && newX >= paddle.x && newX < paddle.x + paddle.width) {
-        // paddle collision
-        ball.dy = -ball.dy;
-        const absDx = Math.abs(ball.dx);
-        const pbRatio = (newX - (paddle.x + paddle.width / 2)) / paddle.width;
-        const max = Math.min(1.4 * this.baseSpeed, 1.4 * absDx);
-        const min = Math.max(0.2 * this.baseSpeed, 0.6 * absDx);
-        if (pbRatio > 0) {
-          ball.dx = dxDirection * (2 * (max - absDx) * pbRatio + absDx);
-        } else if (pbRatio < 0) {
-          ball.dx = dxDirection * (2 * (absDx - min) * pbRatio + absDx);
-        }
-        newY = paddle.y - ball.radius;
-      } else if (newY > this.model.height - ball.radius) {
-        return false;
-      }
-    }
-
-    ball.x = Math.min(this.model.width - ball.radius, Math.max(ball.radius, newX));
-    ball.y = Math.max(ball.radius, newY);
-
-    return true;
-  }
-
-
-  // Next frame
-  private async draw(renderNext: boolean): Promise<void> {
-    // restore window size
-    this.ensureWindowSize();
-
-    // update paddle
-    const paddle = this.model.paddle;
-    const pp = await this.root.getPaddlePosition();
-    if (this.config!.paddleWindow) {
-      paddle.x = pp.xr * this.model.width;
-    } else {
-      paddle.x = pp.x;
-      paddle.y = pp.y;
-      paddle.width = pp.width;
-    }
-
-    const bl = this.bricksLeft;
-    const alive = this.update();
-    this.drawBallCanvas();
-    // draw bricks only if brick state has changed
-    if (!this.bricksDrawnOnce) {
-      this.drawBricks();
-      this.bricksDrawnOnce = true;
-    } else if (bl !== this.bricksLeft) {
-      this.drawBricks();
-    }
-
-    if (!alive) {
-      this.root.died();
-      this.stop();
-    } else if (this.bricksLeft <= 0) {
-      // no more bricks
+  private hit(brick: Brick, blast = false) {
+    if (!this.bricks.includes(brick)) return;
+    if (--brick.hits && !blast) {
+      brick.color = 3;
+      this.revision++;
+      this.emit('armor', brick, 5, 50);
       return;
     }
-
-    if (renderNext) {
-      this.nextFrame();
+    this.bricks.splice(this.bricks.indexOf(brick), 1);
+    this.revision++;
+    this.broken++;
+    this.emit(brick.bomb ? 'blast' : 'brick', brick, brick.color, 100 * Math.min(5, ++this.combo));
+    if (this.broken % 4 === 2) {
+      const cycle: Drop[] = ['split', 'wide', 'shield'];
+      this.drops.push({ x: brick.x, y: brick.y, kind: cycle[Math.floor(this.broken / 4) % 3] });
     }
-  }
-
-  private nextFrame() {
-    if (this.running) {
-      requestAnimationFrame(() => this.draw(true));
-    }
-  }
-
-  private drawBallCanvas() {
-    const ctx = this.ballCanvas.getContext('2d')!;
-    ctx.clearRect(0, 0, this.model.width, this.model.height);
-
-    // draw ball
-    const ball = this.model.ball;
-    ctx.save();
-    ctx.fillStyle = 'white';
-    ctx.beginPath();
-    ctx.ellipse(ball.x, ball.y, ball.radius, ball.radius, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.closePath();
-    ctx.restore();
-
-    // draw paddle
-    if (this.config!.paddleWindow) {
-      const paddle = this.model.paddle;
-      ctx.save();
-      ctx.fillStyle = 'white';
-      ctx.fillRect(paddle.x, paddle.y, paddle.width, paddle.height);
-      ctx.restore();
-    }
-  }
-
-  private drawBricks() {
-    const ctx = this.brickCanvas.getContext('2d')!;
-    ctx.clearRect(0, 0, this.model.width, this.model.height);
-    ctx.save();
-    this.model.bricks.forEach((b) => {
-      if (!b.broken) {
-        ctx.fillStyle = b.color;
-        ctx.fillRect(b.x, b.y, this.config!.brickWidth, this.config!.brickHeight);
+    if (brick.bomb) {
+      for (const other of [...this.bricks]) {
+        if (Math.abs(brick.x - other.x) <= brick.w + 7 && Math.abs(brick.y - other.y) <= brick.h + 23) {
+          this.hit(other, true);
+        }
       }
-    });
-    ctx.restore();
-  }
-
-  launchBall(): void {
-    this.stop();
-    this.resetBall();
-    setTimeout(() => {
-      this.start();
-    });
-  }
-
-  setState(state: GameState): void {
-    this.gameState = state;
-    document.title = `Balls left: ${state.livesLeft}`;
-  }
-
-  async connect() {
-    await this.root.ready();
-  }
-
-  setLabel(value: string): void {
-    if (!this.overlay) {
-      this.overlay = $('overlay') as HTMLDivElement;
     }
-    if (value) {
-      this.overlay.textContent = value;
-      this.overlay.style.opacity = '1';
-    } else {
-      this.overlay.textContent = '';
-      this.overlay.style.opacity = null;
+  }
+
+  collect(drop: Pickup) {
+    this.emit(drop.kind, drop);
+    if (drop.kind === 'wide') this.wide = 14;
+    if (drop.kind === 'shield') this.shield = true;
+    if (drop.kind === 'split') {
+      for (const angle of [-0.58, 0.58]) {
+        if (this.balls.length < 5) this.balls.push(ball(drop.x, PADDLE_Y - R, angle, this.speed));
+      }
+    }
+  }
+
+  // The caller advances in steps of at most 1/120 s, shorter than a ball radius at top speed.
+  step(dt: number) {
+    if (this.clear) return;
+    this.wide = Math.max(0, this.wide - dt);
+    this.drops = this.drops.filter((drop) => {
+      drop.y += dt * 285;
+      if (
+        drop.y >= PADDLE_Y - 12 &&
+        drop.y <= PADDLE_Y + 20 &&
+        Math.abs(drop.x - this.paddle) < this.width / 2 + 14
+      ) {
+        this.collect(drop);
+        return false;
+      }
+      return drop.y < H;
+    });
+    this.balls = this.balls.filter((b) => {
+      b.trail.unshift({ x: b.x, y: b.y });
+      if (b.trail.length > 18) b.trail.pop();
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      if (b.x < R || b.x > W - R) {
+        b.x = clamp(b.x, R, W - R);
+        b.vx *= -1;
+        this.emit('wall', b);
+      }
+      if (b.y < R) {
+        b.y = R;
+        b.vy = Math.abs(b.vy);
+        this.emit('wall', b);
+      }
+      const offset = (b.x - this.paddle) / (this.width / 2 + R);
+      if (b.vy > 0 && b.y >= PADDLE_Y - R && b.y <= PADDLE_Y && Math.abs(offset) <= 1) {
+        let angle = (Math.sign(offset) || 1) * Math.max(0.11, Math.abs(offset) * 1.13);
+        this.emptyReturns = this.combo ? 0 : this.emptyReturns + 1;
+        // After two empty volleys, guide a near miss toward a remaining target.
+        if (this.emptyReturns >= 2 && this.bricks.length <= 8) {
+          const aim = this.bricks
+            .map((brick) => Math.atan2(brick.x - b.x, b.y - brick.y))
+            .sort((a, b) => Math.abs(a - angle) - Math.abs(b - angle))[0];
+          const assist = Math.min(0.85, 0.24 * (this.emptyReturns - 1));
+          if (aim !== undefined) angle += clamp(aim - angle, -assist, assist);
+        }
+        b.vx = this.speed * Math.sin(angle);
+        b.vy = -this.speed * Math.cos(angle);
+        b.y = PADDLE_Y - R;
+        this.combo = 0;
+        this.emit('bounce', b);
+      }
+      if (this.shield && b.vy > 0 && b.y >= H - R) {
+        b.vy *= -1;
+        this.shield = false;
+        this.emit('bounce', b);
+      }
+      for (const brick of this.bricks) {
+        const dx = b.x - clamp(b.x, brick.x - brick.w / 2, brick.x + brick.w / 2);
+        const dy = b.y - clamp(b.y, brick.y - brick.h / 2, brick.y + brick.h / 2);
+        if (dx * dx + dy * dy > R * R || dx * b.vx + dy * b.vy >= 0) continue;
+        if ((Math.abs(dx) > Math.abs(dy) && dx * b.vx < 0) || dy * b.vy >= 0) {
+          b.vx *= -1;
+          b.x += Math.sign(dx) * R - dx;
+        } else {
+          b.vy *= -1;
+          b.y += Math.sign(dy) * R - dy;
+        }
+        this.hit(brick);
+        break;
+      }
+      return b.y <= H + R;
+    });
+    if (this.clear) {
+      this.balls = [];
+      this.drops = [];
     }
   }
 }
